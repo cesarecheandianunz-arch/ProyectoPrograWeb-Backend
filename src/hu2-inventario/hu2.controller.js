@@ -1,30 +1,9 @@
 
 import { prisma } from "../lib/prisma.js";
+import { listarEquipos } from "./hu2.repository.js";
+import {listarEquipos,buscarEquipoPorId,listarCategorias} from "./hu2.repository.js";
+import { calcularDisponibilidad } from "./hu2.services.js";
 
-
-
-function calcularDisponibilidad(equipo){
-    const disponibles = equipo.unidades.filter(
-        (unidad)=> unidad.estado ==='DISPONIBLE'
-    );
-    const prestadas = equipo.unidades.filter(
-        (unidad )=> unidad.estado === 'PRESTADA'
-    );
-    const mantenimiento= equipo.unidades.filter(
-        (unidad) => unidad.estado === 'MANTENIMIENTO'
-    );
-    const bajas = equipo.unidades.filter(
-        (unidad) => unidad.estado === 'BAJA'
-        );
-    return{
-            ...equipo,
-            total: equipo.unidades.length,
-            libres:disponibles.length,
-            prestadas: prestadas.length,
-            mantenimiento: mantenimiento.length,
-            baja: bajas.length
-        };
-}
 // GET: obtener todos los equipos de la base de datos
 export async function obtenerEquipos(req, res) {
    
@@ -66,19 +45,7 @@ if (categoria) {
 }
 
     // Consultar todos los registros del modelo Equipo
-    const equipos = await prisma.equipo.findMany({
-        where:where,
-        include: {
-            // Include permite obtener las relaciones del modelo
-            categoria: {
-                select: {nombre:true}
-            },
-            // Recuperar únicamente el estado de cada unidad
-            unidades: {
-                select: {estado:true}
-            }
-        }
-    });
+    const equipos = await listarEquipos(where);
 
 
     // Map: recorrer los equipos y generar un nuevo arreglo
