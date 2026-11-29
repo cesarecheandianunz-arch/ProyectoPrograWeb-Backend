@@ -12,7 +12,7 @@ export function requireAuth(req, res, next) {
   if (tipo !== "Bearer" || !token) throw new HttpError(401, { error: "Inicia sesión para continuar." });
   try {
     const datos = jwt.verify(token, process.env.JWT_SECRET);
-    req.auth = { id: Number(datos.sub), rol: datos.rol };
+    req.auth = { id: datos.sub, rol: datos.rol };
     next();
   } catch {
     throw new HttpError(401, { error: "Tu sesión venció. Inicia sesión otra vez." });

@@ -101,7 +101,7 @@ test("encargado: queda PENDIENTE, un estudiante no puede aprobar (403) y el jefe
   const pendientes = await jefe("GET", "/api/encargados?estado=PENDIENTE");
   assert.ok(pendientes.body.some((e) => e.correo === correoEncargado));
   assert.equal((await jefe("PATCH", `/api/encargados/${r.body.usuario.id}`, { estado: "ACTIVA" })).status, 200);
-  assert.equal((await jefe("PATCH", "/api/encargados/abc", { estado: "ACTIVA" })).status, 400);
+  assert.equal((await jefe("PATCH", "/api/encargados/no-existe", { estado: "ACTIVA" })).status, 404);
 
   assert.equal((await pedir("POST", "/api/auth/login", { correo: correoEncargado, password: "Segura123" })).status, 200);
 });

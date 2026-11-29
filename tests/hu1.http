@@ -126,8 +126,8 @@ Content-Type: application/json
 GET {{api}}/api/encargados?estado=PENDIENTE
 Authorization: Bearer {{tokenJefe}}
 
-### Jefe: aprobar un encargado (cambia el 9 por el id)
-PATCH {{api}}/api/encargados/9
+### Jefe: aprobar un encargado (cambia ID_DEL_ENCARGADO por el "id" de la lista anterior)
+PATCH {{api}}/api/encargados/ID_DEL_ENCARGADO
 Authorization: Bearer {{tokenJefe}}
 Content-Type: application/json
 

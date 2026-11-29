@@ -24,12 +24,6 @@ const hashToken = (token) => crypto.createHash("sha256").update(token).digest("h
 
 const anexoValido = (anexo) => /^\d{1,6}$/.test(anexo);
 
-function idDeRuta(req) {
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id)) throw new HttpError(400, { error: "El id debe ser un número entero." });
-  return id;
-}
-
 // Lo que se devuelve al front. Nunca incluye passwordHash.
 export function publico(u) {
   return {
@@ -64,7 +58,7 @@ async function existeCarrera(nombre) {
 
 // Token de sesión (JWT). El front lo envía en `Authorization: Bearer <token>`.
 function crearToken(usuario, recordarme) {
-  return jwt.sign({ sub: String(usuario.id), rol: usuario.rol }, process.env.JWT_SECRET, {
+  return jwt.sign({ sub: usuario.id, rol: usuario.rol }, process.env.JWT_SECRET, {
     expiresIn: recordarme ? "30d" : "8h",
   });
 }
@@ -272,7 +266,7 @@ export async function listarEncargados(req, res) {
 
 // PATCH /api/encargados/:id   { estado: "ACTIVA" | "RECHAZADA" }
 export async function cambiarEstadoEncargado(req, res) {
-  const id = idDeRuta(req);
+  const id = req.params.id; // id del usuario (texto tipo cuid)
   const estado = texto(req.body?.estado).toUpperCase();
   if (!["ACTIVA", "RECHAZADA"].includes(estado)) throw new HttpError(400, { error: "El estado debe ser ACTIVA o RECHAZADA." });
   const encargado = await usuarioRepository.findEncargadoById(id);

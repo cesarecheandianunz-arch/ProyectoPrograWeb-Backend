@@ -15,7 +15,7 @@ CREATE TYPE "EstadoPrestamo" AS ENUM ('ACTIVO', 'DEVUELTO');
 
 -- CreateTable
 CREATE TABLE "Usuario" (
-    "id" SERIAL NOT NULL,
+    "id" TEXT NOT NULL,
     "correo" TEXT NOT NULL,
     "passwordHash" TEXT NOT NULL,
     "nombres" TEXT NOT NULL,
@@ -38,7 +38,7 @@ CREATE TABLE "Usuario" (
 CREATE TABLE "TokenRecuperacion" (
     "id" SERIAL NOT NULL,
     "tokenHash" TEXT NOT NULL,
-    "usuarioId" INTEGER NOT NULL,
+    "usuarioId" TEXT NOT NULL,
     "expiraEn" TIMESTAMP(3) NOT NULL,
     "usadoEn" TIMESTAMP(3),
     "creadoEn" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -112,7 +112,7 @@ CREATE TABLE "Curso" (
 CREATE TABLE "Solicitud" (
     "id" SERIAL NOT NULL,
     "codigo" TEXT NOT NULL,
-    "estudianteId" INTEGER NOT NULL,
+    "estudianteId" TEXT NOT NULL,
     "equipoId" INTEGER NOT NULL,
     "curso" TEXT NOT NULL,
     "motivo" TEXT NOT NULL,
@@ -132,7 +132,7 @@ CREATE TABLE "Prestamo" (
     "id" SERIAL NOT NULL,
     "codigo" TEXT NOT NULL,
     "solicitudId" INTEGER NOT NULL,
-    "estudianteId" INTEGER NOT NULL,
+    "estudianteId" TEXT NOT NULL,
     "unidadCodigo" TEXT NOT NULL,
     "inicio" DATE NOT NULL,
     "fin" DATE NOT NULL,
@@ -173,7 +173,7 @@ CREATE TABLE "Renovacion" (
 -- CreateTable
 CREATE TABLE "Pago" (
     "id" SERIAL NOT NULL,
-    "estudianteId" INTEGER NOT NULL,
+    "estudianteId" TEXT NOT NULL,
     "monto" DECIMAL(8,2) NOT NULL,
     "fecha" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "nota" TEXT,

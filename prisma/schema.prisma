@@ -30,7 +30,7 @@ enum EstadoCuenta {
 }
 
 model Usuario {
-  id           Int          @id @default(autoincrement())
+  id           String       @id @default(cuid())
   correo       String       @unique
   passwordHash String
   nombres      String
@@ -61,7 +61,7 @@ model Usuario {
 model TokenRecuperacion {
   id        Int       @id @default(autoincrement())
   tokenHash String    @unique // se guarda el hash, nunca el token
-  usuarioId Int
+  usuarioId String
   usuario   Usuario   @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
   expiraEn  DateTime
   usadoEn   DateTime?
@@ -149,7 +149,7 @@ model Curso {
 model Solicitud {
   id                  Int             @id @default(autoincrement())
   codigo              String          @unique // PRE-2026-0330
-  estudianteId        Int
+  estudianteId        String
   estudiante          Usuario         @relation(fields: [estudianteId], references: [id])
   equipoId            Int
   equipo              Equipo          @relation(fields: [equipoId], references: [id])
@@ -181,7 +181,7 @@ model Prestamo {
   codigo        String         @unique // mismo código que la solicitud
   solicitudId   Int            @unique
   solicitud     Solicitud      @relation(fields: [solicitudId], references: [id])
-  estudianteId  Int
+  estudianteId  String
   estudiante    Usuario        @relation(fields: [estudianteId], references: [id])
   unidadCodigo  String
   unidad        Unidad         @relation(fields: [unidadCodigo], references: [codigo])
@@ -224,7 +224,7 @@ model Renovacion {
 
 model Pago {
   id           Int      @id @default(autoincrement())
-  estudianteId Int
+  estudianteId String
   estudiante   Usuario  @relation(fields: [estudianteId], references: [id])
   monto        Decimal  @db.Decimal(8, 2)
   fecha        DateTime @default(now())
