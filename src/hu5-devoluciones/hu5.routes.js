@@ -7,15 +7,16 @@
 import { Router } from 'express';
 import { requireAuth, requireRol } from '../middlewares/auth.js';
 import { pendiente } from '../lib/errores.js';
+import * as c from './hu5.controller.js';
 
 const router = Router();
 const encargado = [requireAuth, requireRol('ENCARGADO', 'JEFE')];
 const estudiante = [requireAuth, requireRol('ESTUDIANTE')];
 
-router.post('/encargado/prestamos/:codigo/devolucion', ...encargado, pendiente('HU-5')); // { estadoEquipo, accesorios, observaciones }
-router.post('/prestamos/:codigo/renovacion', ...estudiante, pendiente('HU-5'));
-router.get('/historial', ...estudiante, pendiente('HU-5'));                              // préstamos y deuda del estudiante
-router.get('/encargado/historial', ...encargado, pendiente('HU-5'));                     // ?estudianteId=
-router.post('/encargado/pagos', ...encargado, pendiente('HU-5'));                        // { estudianteId, monto, nota }
+router.post('/encargado/prestamos/:codigo/devolucion', ...encargado, c.registrarDevolucion);
+router.post('/prestamos/:codigo/renovacion', ...estudiante, c.renovarPrestamo);
+router.get('/historial', ...estudiante, c.miHistorial);
+router.get('/encargado/historial', ...encargado, c.historialEncargado);
+router.post('/encargado/pagos', ...encargado, c.registrarPago);
 
 export default router;

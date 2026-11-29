@@ -1,32 +1,35 @@
 // HU-1 · Cuentas: registro, acceso, perfil y recuperación
-// Pantallas: hu1/Login, Registro, RegistroEncargado, Recuperar, MiCuenta
-import { Router } from 'express';
-import { requireAuth, requireRol } from '../middlewares/auth.js';
-import * as c from './hu1.controller.js';
+// Pantallas del front: hu1/Login, Registro, RegistroEncargado, Recuperar, MiCuenta
+//
+// Capas:  ruta (URL + verbo + permisos)  →  controlador (valida y responde)  →  repositorio (base de datos)
+import { Router } from "express";
+import { requireAuth, requireRol } from "../middlewares/auth.js";
+import * as c from "./hu1.controller.js";
 
 const router = Router();
 
-// Acceso
-router.post('/auth/registro', c.registrarEstudiante);
-router.post('/auth/registro-encargado', c.registrarEncargado);
-router.post('/auth/login', c.login);
-router.post('/auth/logout', c.logout);
-router.get('/auth/me', requireAuth, c.me);
+// Sesión
+router.post("/auth/login", c.login); //                         iniciar sesión → { token, usuario }
+router.get("/auth/me", requireAuth, c.me); //                   quién soy (con el token)
 
-// Recuperación de contraseña
-router.post('/auth/recuperar', c.solicitarRecuperacion);
-router.post('/auth/restablecer', c.restablecerPassword);
+// Registro (crear cuentas)
+router.post("/estudiantes", c.registrarEstudiante); //          Registro.jsx
+router.post("/encargados", c.registrarEncargado); //            RegistroEncargado.jsx (queda PENDIENTE)
 
 // Mi cuenta
-router.patch('/usuarios/me', requireAuth, c.actualizarPerfil);
-router.patch('/usuarios/me/password', requireAuth, c.cambiarPassword);
+router.patch("/usuarios/me", requireAuth, c.actualizarPerfil); //            datos personales
+router.put("/usuarios/me/password", requireAuth, c.cambiarPassword); //      cambiar contraseña
 
-// Catálogos de los formularios de registro
-router.get('/catalogos/carreras', c.listarCarreras);
-router.get('/catalogos/almacenes', c.listarAlmacenes);
+// Recuperación de contraseña
+router.post("/recuperaciones", c.solicitarRecuperacion); //     envía el enlace por correo
+router.patch("/recuperaciones/:token", c.restablecerPassword); // usa el enlace y pone la contraseña nueva
 
-// Aprobación de encargados (jefe de laboratorio)
-router.get('/encargados', requireAuth, requireRol('JEFE'), c.listarEncargados);
-router.patch('/encargados/:id/estado', requireAuth, requireRol('JEFE'), c.cambiarEstadoEncargado);
+// Catálogos de los formularios
+router.get("/catalogos/carreras", c.listarCarreras);
+router.get("/catalogos/almacenes", c.listarAlmacenes);
+
+// Aprobación de encargados (solo jefe de laboratorio)
+router.get("/encargados", requireAuth, requireRol("JEFE"), c.listarEncargados); // ?estado=PENDIENTE
+router.patch("/encargados/:id", requireAuth, requireRol("JEFE"), c.cambiarEstadoEncargado); // { estado }
 
 export default router;

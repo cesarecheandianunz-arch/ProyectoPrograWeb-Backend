@@ -1,10 +1,10 @@
-// Datos de prueba. Se puede correr varias veces (usa upsert).
+// Seeder: datos de prueba. Es idempotente (usa upsert): se puede correr varias veces.
+// Se ejecuta con `npm run seed` (prisma db seed → tsx prisma/seed.js, ver prisma7.config.ts).
 // Cada HU agrega su parte en su función; no edites la de otra HU.
 import bcrypt from 'bcryptjs';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../src/config/database.js';
 import { carreras, categorias, cursos, equipos, unidades } from './datos-iniciales.js';
 
-const prisma = new PrismaClient();
 const PASSWORD = process.env.SEED_PASSWORD || 'Prueba123';
 
 // ---------- HU-1 ----------

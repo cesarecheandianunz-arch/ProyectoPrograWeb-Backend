@@ -1,2 +1,6 @@
 node_modules
+dist
+# Variables de entorno (contraseñas y URL de la base): nunca al repositorio
 .env
+# Cliente de Prisma: se genera con `npx prisma generate`
+generated
