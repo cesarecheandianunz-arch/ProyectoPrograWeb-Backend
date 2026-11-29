@@ -1,6 +1,5 @@
 
 import { prisma } from "../lib/prisma.js";
-import { listarEquipos } from "./hu2.repository.js";
 import {listarEquipos,buscarEquipoPorId,listarCategorias} from "./hu2.repository.js";
 import { calcularDisponibilidad } from "./hu2.services.js";
 
@@ -64,19 +63,7 @@ export async function obtenerEquipoPorId(req,res){
         return res.status(400).json({error: 'ID invalido'});
     }
     //buscar el equipo mediante una clave primaria 
-    const equipo = await prisma.equipo.findUnique(
-        {
-            where: {id: id},
-            include :{
-                categoria :{
-                    select : {nombre: true}
-                },
-                unidades: {
-                    select: {estado: true}
-                }
-            }
-
-        });
+    const equipo = await buscarEquipoPorId(id);
         //si el equipo no existe, tiene que devolver un error 404
         if(!equipo){
             return res.status(404).json({error: ' Equipo no encontrado '});
