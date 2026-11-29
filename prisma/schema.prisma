@@ -2,13 +2,15 @@
 // Regla: cada uno solo agrega campos/modelos en la sección de su HU.
 // No renombres ni borres campos de otra HU sin acordarlo en el grupo.
 
+// Prisma 7 (como en clase): el cliente se genera en ../generated/prisma
+// y la URL de la base se configura en prisma7.config.ts, no aquí.
 generator client {
-  provider = "prisma-client-js"
+  provider = "prisma-client"
+  output   = "../generated/prisma"
 }
 
 datasource db {
   provider = "postgresql"
-  url = env("DATABASE_URL")
 }
 
 // =====================================================================
@@ -28,7 +30,7 @@ enum EstadoCuenta {
 }
 
 model Usuario {
-  id           String       @id @default(cuid())
+  id           Int          @id @default(autoincrement())
   correo       String       @unique
   passwordHash String
   nombres      String
@@ -59,7 +61,7 @@ model Usuario {
 model TokenRecuperacion {
   id        Int       @id @default(autoincrement())
   tokenHash String    @unique // se guarda el hash, nunca el token
-  usuarioId String
+  usuarioId Int
   usuario   Usuario   @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
   expiraEn  DateTime
   usadoEn   DateTime?
@@ -147,7 +149,7 @@ model Curso {
 model Solicitud {
   id                  Int             @id @default(autoincrement())
   codigo              String          @unique // PRE-2026-0330
-  estudianteId        String
+  estudianteId        Int
   estudiante          Usuario         @relation(fields: [estudianteId], references: [id])
   equipoId            Int
   equipo              Equipo          @relation(fields: [equipoId], references: [id])
@@ -179,7 +181,7 @@ model Prestamo {
   codigo        String         @unique // mismo código que la solicitud
   solicitudId   Int            @unique
   solicitud     Solicitud      @relation(fields: [solicitudId], references: [id])
-  estudianteId  String
+  estudianteId  Int
   estudiante    Usuario        @relation(fields: [estudianteId], references: [id])
   unidadCodigo  String
   unidad        Unidad         @relation(fields: [unidadCodigo], references: [codigo])
@@ -222,7 +224,7 @@ model Renovacion {
 
 model Pago {
   id           Int      @id @default(autoincrement())
-  estudianteId String
+  estudianteId Int
   estudiante   Usuario  @relation(fields: [estudianteId], references: [id])
   monto        Decimal  @db.Decimal(8, 2)
   fecha        DateTime @default(now())
