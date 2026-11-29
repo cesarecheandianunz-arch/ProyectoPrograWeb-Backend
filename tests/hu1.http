@@ -1,0 +1,136 @@
+### Pruebas manuales de HU-1 (extensión REST Client de VS Code, como en clase)
+### Requiere: npm run dev. Haz clic en "Send Request" sobre cada petición.
+### Las contraseñas de los usuarios del seed están en SEED_PASSWORD de tu .env
+
+@api = http://localhost:3000
+
+### Salud
+GET {{api}}/health
+
+### Catálogos
+GET {{api}}/api/catalogos/carreras
+
+###
+GET {{api}}/api/catalogos/almacenes
+
+### Registro de estudiante (201)
+POST {{api}}/api/estudiantes
+Content-Type: application/json
+
+{
+  "nombres": "Ana",
+  "apellidos": "Prueba",
+  "carrera": "Ingeniería de Sistemas",
+  "ciclo": "4",
+  "correo": "ana.prueba@aloe.ulima.edu.pe",
+  "password": "Segura123",
+  "confirmar": "Segura123",
+  "acepta": true
+}
+
+### Registro con errores (400 con errores por campo)
+POST {{api}}/api/estudiantes
+Content-Type: application/json
+
+{
+  "nombres": "",
+  "correo": "alguien@gmail.com",
+  "password": "corta"
+}
+
+### Registro de encargado (queda PENDIENTE)
+POST {{api}}/api/encargados
+Content-Type: application/json
+
+{
+  "nombres": "Luis",
+  "apellidos": "Prueba",
+  "correo": "luis.prueba@ulima.edu.pe",
+  "password": "Segura123",
+  "confirmar": "Segura123",
+  "almacen": "Almacén H-102",
+  "anexo": "3121"
+}
+
+### Login (copia el "token" de la respuesta)
+# @name login
+POST {{api}}/api/auth/login
+Content-Type: application/json
+
+{
+  "correo": "ana.prueba@aloe.ulima.edu.pe",
+  "password": "Segura123",
+  "recordarme": false
+}
+
+@token = {{login.response.body.token}}
+
+### Quién soy
+GET {{api}}/api/auth/me
+Authorization: Bearer {{token}}
+
+### Actualizar mi perfil
+PATCH {{api}}/api/usuarios/me
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "nombres": "Ana María",
+  "apellidos": "Prueba",
+  "carrera": "Comunicación",
+  "ciclo": 5,
+  "celular": "987654321"
+}
+
+### Cambiar mi contraseña
+PUT {{api}}/api/usuarios/me/password
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "actual": "Segura123",
+  "nueva": "Nueva1234",
+  "confirmar": "Nueva1234"
+}
+
+### Pedir enlace de recuperación (el correo llega a http://localhost:8026)
+POST {{api}}/api/recuperaciones
+Content-Type: application/json
+
+{
+  "correo": "ana.prueba@aloe.ulima.edu.pe"
+}
+
+### Usar el enlace (reemplaza TOKEN_DEL_CORREO)
+PATCH {{api}}/api/recuperaciones/TOKEN_DEL_CORREO
+Content-Type: application/json
+
+{
+  "nueva": "Otra12345",
+  "confirmar": "Otra12345"
+}
+
+### Jefe: login
+# @name loginJefe
+POST {{api}}/api/auth/login
+Content-Type: application/json
+
+{
+  "correo": "jefe.lab@ulima.edu.pe",
+  "password": "Prueba123"
+}
+
+@tokenJefe = {{loginJefe.response.body.token}}
+
+### Jefe: encargados pendientes
+GET {{api}}/api/encargados?estado=PENDIENTE
+Authorization: Bearer {{tokenJefe}}
+
+### Jefe: aprobar un encargado (cambia el 9 por el id)
+PATCH {{api}}/api/encargados/9
+Authorization: Bearer {{tokenJefe}}
+Content-Type: application/json
+
+{
+  "estado": "ACTIVA"
+}

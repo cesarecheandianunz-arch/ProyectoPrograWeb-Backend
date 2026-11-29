@@ -1,4 +1,3 @@
-import { PrismaClient } from '@prisma/client';
-
-// Una sola instancia para toda la API (cada HU la importa desde aquí).
-export const prisma = new PrismaClient();
+// Atajo para el código que ya importaba `prisma` desde aquí (HU-2).
+// La conexión real está en src/config/database.js.
+export { prisma } from "../config/database.js";

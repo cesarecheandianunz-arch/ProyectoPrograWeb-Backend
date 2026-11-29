@@ -1,25 +1,38 @@
-# Base de datos y correo de desarrollo. La API corre con `npm run dev` fuera de Docker.
-# Puertos del host poco comunes (5435, 1026, 8026) para no chocar con otros proyectos.
+# Base de datos local para desarrollo (como en clase: postgres:18 + pgAdmin).
+# La API corre con `npm run dev` fuera de Docker.
+# Puertos del host poco comunes para no chocar con otros proyectos:
+#   Postgres 5435 · pgAdmin http://localhost:5050 · correos de prueba http://localhost:8026
 name: almacen-equipos
 
 services:
   db:
-    image: postgres:16-alpine
+    image: postgres:18
     environment:
-      POSTGRES_USER: almacen
-      POSTGRES_PASSWORD: almacen
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
       POSTGRES_DB: almacen
     ports:
       - "5435:5432"
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      # Desde la imagen 18 el volumen va en /var/lib/postgresql (no en /data)
+      - datos:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U almacen -d almacen"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d almacen"]
       interval: 5s
       timeout: 3s
       retries: 10
 
-  # Bandeja de correo falsa: los correos de recuperación se ven en http://localhost:8026
+  pgadmin-compose:
+    image: dpage/pgadmin4
+    environment:
+      PGADMIN_DEFAULT_EMAIL: "admin@almacen.test"
+      PGADMIN_DEFAULT_PASSWORD: "postgres"
+    ports:
+      - "5050:80"
+    depends_on:
+      - db
+
+  # Bandeja de correo falsa para probar la recuperación de contraseña
   mailpit:
     image: axllent/mailpit:v1.27
     ports:
@@ -27,4 +40,4 @@ services:
       - "8026:8025"
 
 volumes:
-  pgdata:
+  datos:
