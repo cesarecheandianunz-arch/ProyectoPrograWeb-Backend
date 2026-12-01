@@ -1,6 +1,13 @@
-
-import { prisma } from '../lib/prisma.js';
+// HU-5 · Devoluciones, renovación, historial y pagos
+// El controller valida y calcula; las consultas están en hu5.repository.js.
 import { HttpError } from '../lib/errores.js';
+import {
+  prestamoRepository,
+  solicitudRepository,
+  pagoRepository,
+  estudianteRepository,
+  totalPenalidadesDe,
+} from './hu5.repository.js';
 
 export async function registrarDevolucion(req, res) {
   const codigo = req.params.codigo;
@@ -13,9 +20,7 @@ export async function registrarDevolucion(req, res) {
     mantenimiento
   } = req.body ?? {};
 
-  const prestamo = await prisma.prestamo.findUnique({
-    where: { codigo }
-  });
+  const prestamo = await prestamoRepository.buscarPorCodigo(codigo);
 
   if (!prestamo) {
     throw new HttpError(404, {
@@ -122,32 +127,19 @@ export async function registrarDevolucion(req, res) {
       ? 'MANTENIMIENTO'
       : 'DISPONIBLE';
 
-  const resultado = await prisma.$transaction([
-    prisma.devolucion.create({
-      data: {
-        prestamoId: prestamo.id,
-        fecha: fechaReal,
-        estadoEquipo: estadoRetorno,
-        accesorios,
-        observaciones: descripcion?.trim() || null,
-        diasRetraso,
-        penalidad
-      }
-    }),
-
-    prisma.prestamo.update({
-      where: { id: prestamo.id },
-      data: { estado: 'DEVUELTO' }
-    }),
-
-    prisma.unidad.update({
-      where: { codigo: prestamo.unidadCodigo },
-      data: {
-        estado: estadoUnidad,
-        observacion: descripcion?.trim() || null
-      }
-    })
-  ]);
+  const resultado = await prestamoRepository.registrarDevolucion(
+    prestamo,
+    {
+      fecha: fechaReal,
+      estadoEquipo: estadoRetorno,
+      accesorios,
+      observaciones: descripcion?.trim() || null,
+      diasRetraso,
+      penalidad
+    },
+    estadoUnidad,
+    descripcion?.trim() || null
+  );
 
   res.status(201).json({
     devolucion: resultado[0],
@@ -162,15 +154,7 @@ export async function registrarDevolucion(req, res) {
 export async function renovarPrestamo(req, res) {
   const codigo = req.params.codigo;
 
-  const prestamo = await prisma.prestamo.findUnique({
-    where: { codigo },
-    include: {
-      solicitud: {
-        include: { equipo: true }
-      },
-      renovaciones: true
-    }
-  });
+  const prestamo = await prestamoRepository.buscarParaRenovar(codigo);
 
   if (!prestamo) {
     throw new HttpError(404, {
@@ -216,13 +200,7 @@ export async function renovarPrestamo(req, res) {
     });
   }
 
-  const solicitudesPendientes = await prisma.solicitud.count({
-    where: {
-      equipoId: equipo.id,
-      codigo: { not: codigo },
-      estado: { in: ['ENVIADA', 'APROBADA'] }
-    }
-  });
+  const solicitudesPendientes = await solicitudRepository.contarPendientesDelEquipo(equipo.id, codigo);
 
   if (solicitudesPendientes > 0) {
     throw new HttpError(400, {
@@ -230,17 +208,8 @@ export async function renovarPrestamo(req, res) {
     });
   }
 
-  const multas = await prisma.devolucion.aggregate({
-    where: {
-      prestamo: { estudianteId: req.auth.id }
-    },
-    _sum: { penalidad: true }
-  });
-
-  const pagos = await prisma.pago.aggregate({
-    where: { estudianteId: req.auth.id },
-    _sum: { monto: true }
-  });
+  const multas = await totalPenalidadesDe(req.auth.id);
+  const pagos = await pagoRepository.totalDe(req.auth.id);
 
   const totalMultas = Number(multas._sum.penalidad || 0);
   const totalPagos = Number(pagos._sum.monto || 0);
@@ -264,20 +233,7 @@ export async function renovarPrestamo(req, res) {
     prestamo.fin.getTime() + duracion * 86400000
   );
 
-  const resultado = await prisma.$transaction([
-    prisma.renovacion.create({
-      data: {
-        prestamoId: prestamo.id,
-        finAnterior: prestamo.fin,
-        finNuevo: fechaNueva
-      }
-    }),
-
-    prisma.prestamo.update({
-      where: { id: prestamo.id },
-      data: { fin: fechaNueva }
-    })
-  ]);
+  const resultado = await prestamoRepository.renovar(prestamo, fechaNueva);
 
   res.status(200).json({
     mensaje: 'Préstamo renovado correctamente.',
@@ -290,29 +246,8 @@ export async function renovarPrestamo(req, res) {
 export async function miHistorial(req, res) {
   const estudianteId = req.auth.id;
 
-  const prestamos = await prisma.prestamo.findMany({
-    where: { estudianteId },
-    include: {
-      solicitud: {
-        include: {
-          equipo: true
-        }
-      },
-      unidad: true,
-      devolucion: true,
-      renovaciones: true
-    },
-    orderBy: {
-      fechaEntrega: 'desc'
-    }
-  });
-
-  const pagos = await prisma.pago.findMany({
-    where: { estudianteId },
-    orderBy: {
-      fecha: 'desc'
-    }
-  });
+  const prestamos = await prestamoRepository.historialDe(estudianteId);
+  const pagos = await pagoRepository.delEstudiante(estudianteId);
 
   let totalPenalidades = 0;
 
@@ -374,34 +309,7 @@ if (idRecibido !== undefined) {
     }
 }
 
-  const estudiantes = await prisma.usuario.findMany({
-    where: {
-      rol: 'ESTUDIANTE',
-      ...(estudianteId ? { id: estudianteId } : {})
-    },
-    select: {
-      id: true,
-      nombres: true,
-      apellidos: true,
-      correo: true,
-      carrera: true,
-      ciclo: true,
-      prestamos: {
-        include: {
-          unidad: {
-            include: { equipo: true }
-          },
-          devolucion: true,
-          renovaciones: true
-        },
-        orderBy: { fechaEntrega: 'desc' }
-      },
-      pagos: {
-        orderBy: { fecha: 'desc' }
-      }
-    },
-    orderBy: { apellidos: 'asc' }
-  });
+  const estudiantes = await estudianteRepository.conHistorial(estudianteId);
 
   if (estudianteId && estudiantes.length === 0) {
     throw new HttpError(404, {
@@ -510,9 +418,7 @@ if (
     });
   }
 
-  const estudiante = await prisma.usuario.findUnique({
-    where: { id: estudianteId }
-  });
+  const estudiante = await estudianteRepository.findById(estudianteId);
 
   if (!estudiante || estudiante.rol !== 'ESTUDIANTE') {
     throw new HttpError(404, {
@@ -520,23 +426,8 @@ if (
     });
   }
 
-  const multas = await prisma.devolucion.aggregate({
-    where: {
-      prestamo: {
-        estudianteId
-      }
-    },
-    _sum: {
-      penalidad: true
-    }
-  });
-
-  const pagos = await prisma.pago.aggregate({
-    where: { estudianteId },
-    _sum: {
-      monto: true
-    }
-  });
+  const multas = await totalPenalidadesDe(estudianteId);
+  const pagos = await pagoRepository.totalDe(estudianteId);
 
   const totalMultas = Number(multas._sum.penalidad || 0);
   const totalPagos = Number(pagos._sum.monto || 0);
@@ -558,13 +449,7 @@ if (
     });
   }
 
-  const pago = await prisma.pago.create({
-    data: {
-      estudianteId,
-      monto: montoNumero,
-      nota: nota?.trim() || null
-    }
-  });
+  const pago = await pagoRepository.registrar(estudianteId, montoNumero, nota?.trim() || null);
 
   const deudaRestante = Number(
     (deuda - montoNumero).toFixed(2)
