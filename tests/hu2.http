@@ -1,0 +1,236 @@
+
+@api = http://localhost:3000/api
+@token = {{loginEncargado.response.body.$.token}}
+
+### 1. Comprobar servidor
+GET http://localhost:3000/health
+
+### 2. Iniciar sesión como encargado
+# @name loginEncargado
+POST {{api}}/auth/login
+Content-Type: application/json
+
+{
+    "correo": "encargado.demo@ulima.edu.pe",
+    "password": "Prueba123",
+    "recordarme": false
+}
+
+### 3. Comprobar usuario autenticado
+GET {{api}}/auth/me
+Authorization: Bearer {{token}}
+
+### 4. Obtener todos los equipos
+GET {{api}}/equipos
+
+### 5. Buscar equipo
+GET {{api}}/equipos?buscar=Canon
+
+### 6. Filtrar por categoria
+GET {{api}}/equipos?categoria=Audiovisual
+
+### 7. Obtener equipo por ID
+GET {{api}}/equipos/2
+
+### 8. Obtener categorias
+GET {{api}}/catalogos/categorias
+
+### 9. Registrar nuevo equipo
+# @name crearEquipo
+POST {{api}}/equipos
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+    "nombre": "Microscopio digital",
+    "marca": "Olympus",
+    "modelo": "CX23",
+    "descripcion": "Equipo de prueba para laboratorio",
+    "categoriaId": 6,
+    "fotografias": [],
+    "accesorios": ["Estuche"],
+    "requiereAutorizacion": true,
+    "permiteRenovacion": false,
+    "duracionDias": 7,
+    "penalidadDiaria": 15
+}
+
+### 10. Consultar equipo registrado
+GET {{api}}/equipos/{{crearEquipo.response.body.$.id}}
+
+### 11. POST sin autenticacion
+POST {{api}}/equipos
+Content-Type: application/json
+
+{
+    "nombre": "Equipo sin autorizacion"
+}
+
+### 12. POST con datos invalidos
+POST {{api}}/equipos
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+    "nombre": "",
+    "marca": "",
+    "modelo": ""
+}
+
+### 13. Equipo inexistente
+GET {{api}}/equipos/999999
+
+### 14. ID invalido
+GET {{api}}/equipos/abc
+
+### Editar equipo existente
+PUT {{api}}/equipos/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+    "nombre": "Osciloscopio Digital TBS1052B",
+    "marca": "Tektronix",
+    "modelo": "TBS1052B",
+    "descripcion": "Equipo actualizado mediante PUT",
+    "categoriaId": 2,
+    "fotografias": ["/img/osciloscopio.jpg"],
+    "accesorios": ["2 sondas de medición", "Cable USB", "Estuche rígido"],
+    "requiereAutorizacion": true,
+    "permiteRenovacion": false,
+    "duracionDias": 7,
+    "penalidadDiaria": 15
+}
+
+### Consultar unidades del osciloscopio
+GET {{api}}/equipos/1/unidades
+Authorization: Bearer {{token}}
+
+### Consultar unidades de la cámara Canon
+GET {{api}}/equipos/2/unidades
+Authorization: Bearer {{token}}
+
+### Consultar unidades sin autenticación
+GET {{api}}/equipos/1/unidades
+
+### Consultar unidades de un equipo inexistente
+GET {{api}}/equipos/999999/unidades
+Authorization: Bearer {{token}}
+
+
+### Registrar nueva unidad
+POST {{api}}/equipos/1/unidades
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+    "codigo": "INV-OSC-9876",
+    "ubicacion": "Laboratorio de electronica",
+    "observacion": "Unidad nueva en buen estado"
+}
+
+
+### Consultar todas las unidades del equipo
+GET {{api}}/equipos/1/unidades
+Authorization: Bearer {{token}}
+
+
+### Comprobar disponibilidad actualizada
+GET {{api}}/equipos/1
+
+
+### Intentar registrar un codigo invalido
+POST {{api}}/equipos/1/unidades
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+    "codigo": "ABC-123",
+    "ubicacion": "Laboratorio"
+}
+
+### Verificar actualización
+GET {{api}}/equipos/1
+
+
+### Cambiar unidad a mantenimiento
+PATCH {{api}}/unidades/INV-OSC-9876
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+    "estado": "MANTENIMIENTO",
+    "motivo": "Revision de funcionamiento"
+}
+
+
+### Consultar unidad e historial de cambios
+GET {{api}}/equipos/1/unidades
+Authorization: Bearer {{token}}
+
+
+### Comprobar disponibilidad del equipo
+GET {{api}}/equipos/1
+
+
+### Probar cambio de estado prohibido
+PATCH {{api}}/unidades/INV-OSC-9876
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+    "estado": "PRESTADA",
+    "motivo": "Prueba de restricciones"
+}
+
+
+### Regresar unidad a disponible
+PATCH {{api}}/unidades/INV-OSC-9876
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+    "estado": "DISPONIBLE",
+    "motivo": "Mantenimiento finalizado"
+}
+
+
+### Crear equipo temporal para probar DELETE
+# @name equipoTemporal
+POST {{api}}/equipos
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+    "nombre": "Equipo temporal DELETE",
+    "marca": "PruebaFinalHU2",
+    "modelo": "TEST2026",
+    "categoriaId": 6,
+    "duracionDias": 5,
+    "penalidadDiaria": 10
+}
+
+
+### Registrar unidad del equipo temporal
+POST {{api}}/equipos/{{equipoTemporal.response.body.$.id}}/unidades
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+    "codigo": "INV-TST-9876",
+    "ubicacion": "Laboratorio de prueba"
+}
+
+
+### Eliminar equipo temporal y sus unidades
+DELETE {{api}}/equipos/{{equipoTemporal.response.body.$.id}}
+Authorization: Bearer {{token}}
+
+
+### Confirmar que el equipo fue eliminado
+GET {{api}}/equipos/{{equipoTemporal.response.body.$.id}}
+
+
+### Intentar eliminar osciloscopio con unidades prestadas
+DELETE {{api}}/equipos/1
+Authorization: Bearer {{token}}
