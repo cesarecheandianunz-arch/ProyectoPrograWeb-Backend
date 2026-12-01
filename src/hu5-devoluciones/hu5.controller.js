@@ -344,7 +344,35 @@ export async function miHistorial(req, res) {
 
 
 export async function historialEncargado(req, res) {
-  const estudianteId = req.query.estudianteId;
+  // Los parámetros query llegan como texto.
+// Convertimos el ID a entero porque Usuario.id es Int.
+const idRecibido = req.query.estudianteId;
+
+let estudianteId;
+
+if (idRecibido !== undefined) {
+
+    if (
+        typeof idRecibido !== 'string' ||
+        !/^\d+$/.test(idRecibido)
+    ) {
+        throw new HttpError(400, {
+            error: 'ID de estudiante inválido.'
+        });
+    }
+
+    estudianteId = Number(idRecibido);
+
+    if (
+        !Number.isInteger(estudianteId) ||
+        estudianteId <= 0 ||
+        estudianteId > 2147483647
+    ) {
+        throw new HttpError(400, {
+            error: 'ID de estudiante inválido.'
+        });
+    }
+}
 
   const estudiantes = await prisma.usuario.findMany({
     where: {
@@ -432,13 +460,35 @@ export async function historialEncargado(req, res) {
 
 
 export async function registrarPago(req, res) {
-  const { estudianteId, monto, nota } = req.body ?? {};
+  // Recuperar los datos enviados desde React.
+const {
+    estudianteId: idRecibido,
+    monto,
+    nota
+} = req.body ?? {};
 
-  if (!estudianteId || typeof estudianteId !== 'string') {
+// Aceptar IDs numéricos o textos que representan enteros.
+if (
+    !['string', 'number'].includes(typeof idRecibido) ||
+    !/^\d+$/.test(String(idRecibido))
+) {
     throw new HttpError(400, {
-      error: 'Debes indicar un estudiante.'
+        error: 'Debes indicar un estudiante válido.'
     });
-  }
+}
+
+// Convertir a entero para realizar las consultas en Prisma.
+const estudianteId = Number(idRecibido);
+
+if (
+    !Number.isInteger(estudianteId) ||
+    estudianteId <= 0 ||
+    estudianteId > 2147483647
+) {
+    throw new HttpError(400, {
+        error: 'Debes indicar un estudiante válido.'
+    });
+}
 
   const montoNumero = Number(monto);
 
