@@ -4,6 +4,7 @@
 import bcrypt from 'bcryptjs';
 import { prisma } from '../src/config/database.js';
 import { carreras, categorias, cursos, equipos, unidades } from './datos-iniciales.js';
+import { crearOperacionesIniciales } from './prestamos-iniciales.js';
 
 const PASSWORD = process.env.SEED_PASSWORD || 'Prueba123';
 
@@ -101,8 +102,74 @@ async function seedHU3() {
 }
 
 // ---------- HU-4 ----------
+
+const ESTADO_SOLICITUD = {
+  Enviada: 'ENVIADA', Aprobada: 'APROBADA', Rechazada: 'RECHAZADA',
+  Entregada: 'ENTREGADA', Devuelta: 'ENTREGADA', // la devolución se refleja en Prestamo.estado
+  Retirada: 'CANCELADA',
+};
+
+const dia = (texto) => new Date(texto.slice(0, 10)); // 'AAAA-MM-DD' → fecha a medianoche UTC
+
 async function seedHU4() {
-  // TODO HU-4: préstamos activos de ejemplo
+  const op = crearOperacionesIniciales(unidades, equipos);
+  const ids = Object.fromEntries((await prisma.usuario.findMany({ where: { rol: 'ESTUDIANTE' } })).map((u) => [u.correo, u.id]));
+  const estudianteId = (id) => ids[op.estudiantes.find((e) => e.id === id).correo];
+  const codigosUnidad = new Set(unidades.map((u) => u.codigo));
+
+  for (const s of op.solicitudes) {
+    const data = {
+      codigo: s.codigo,
+      estudianteId: estudianteId(s.estudianteId),
+      equipoId: s.equipoId,
+      curso: s.curso,
+      motivo: s.motivo,
+      inicio: dia(s.inicio),
+      fin: dia(s.fin),
+      estado: ESTADO_SOLICITUD[s.estado],
+      autorizacionDocente: Boolean(s.autorizacion),
+      motivoRechazo: s.motivoRechazo || null,
+      unidadCodigo: codigosUnidad.has(s.unidad) ? s.unidad : null,
+    };
+    await prisma.solicitud.upsert({ where: { codigo: s.codigo }, update: {}, create: data });
+  }
+
+  for (const p of op.prestamos) {
+    const solicitud = await prisma.solicitud.findUnique({ where: { codigo: p.codigo } });
+    const prestamo = await prisma.prestamo.upsert({
+      where: { codigo: p.codigo },
+      update: {},
+      create: {
+        codigo: p.codigo,
+        solicitudId: solicitud.id,
+        estudianteId: solicitud.estudianteId,
+        unidadCodigo: p.unidad,
+        inicio: dia(p.inicio),
+        fin: dia(p.fin),
+        fechaEntrega: new Date(p.fechaEntrega + ':00-05:00'),
+        accesorios: p.accesorios,
+        observaciones: p.observaciones,
+        tarifa: p.tarifa,
+        estado: p.estado === 'Activo' ? 'ACTIVO' : 'DEVUELTO',
+      },
+    });
+    // Las devoluciones con retraso explican las deudas de demostración (HU-5 las usa y las amplía).
+    if (p.devolucion) {
+      await prisma.devolucion.upsert({
+        where: { prestamoId: prestamo.id },
+        update: {},
+        create: {
+          prestamoId: prestamo.id,
+          fecha: dia(p.devolucion.fecha),
+          estadoEquipo: p.devolucion.estadoRetorno,
+          accesorios: p.devolucion.accesorios,
+          observaciones: p.devolucion.descripcion || null,
+          diasRetraso: p.devolucion.retraso,
+          penalidad: p.devolucion.penalidad,
+        },
+      });
+    }
+  }
 }
 
 // ---------- HU-5 ----------
