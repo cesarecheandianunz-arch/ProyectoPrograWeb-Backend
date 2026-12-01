@@ -1,6 +1,14 @@
 // HU-4 · Bandeja del encargado, entrega y préstamos activos
-import { prisma } from '../lib/prisma.js';
+// El controller valida y aplica las reglas; las consultas están en hu4.repository.js.
 import { HttpError } from '../lib/errores.js';
+import {
+  solicitudRepository,
+  prestamoRepository,
+  unidadRepository,
+  penalidadesDe,
+  pagosDe,
+  enTransaccion as transaccion,
+} from './hu4.repository.js';
 // Las MISMAS reglas de fechas y disponibilidad que usa el front (un solo archivo para ambos lados).
 import { hoyISO, fechaValida, diasEntre, sumarDias, unidadesDisponibles, motivoNoRenovar } from '../compartido/prestamos.js';
 
@@ -33,15 +41,12 @@ function estadoVisible(solicitud) {
 }
 
 // Deuda = penalidades de las devoluciones − pagos registrados (las llena HU-5).
-async function deudasDe(ids, db = prisma) {
+async function deudasDe(ids, db) {
   const mapa = new Map(ids.map((id) => [id, 0]));
   if (ids.length === 0) return mapa;
-  const devoluciones = await db.devolucion.findMany({
-    where: { prestamo: { estudianteId: { in: ids } } },
-    select: { penalidad: true, prestamo: { select: { estudianteId: true } } },
-  });
+  const devoluciones = await penalidadesDe(ids, db);
   for (const d of devoluciones) mapa.set(d.prestamo.estudianteId, mapa.get(d.prestamo.estudianteId) + Number(d.penalidad));
-  const pagos = await db.pago.groupBy({ by: ['estudianteId'], where: { estudianteId: { in: ids } }, _sum: { monto: true } });
+  const pagos = await pagosDe(ids, db);
   for (const p of pagos) mapa.set(p.estudianteId, mapa.get(p.estudianteId) - Number(p._sum.monto ?? 0));
   for (const [id, valor] of mapa) mapa.set(id, Math.max(0, dinero(valor)));
   return mapa;
@@ -49,12 +54,12 @@ async function deudasDe(ids, db = prisma) {
 
 // Códigos de unidades del equipo que se pueden asignar en ese rango.
 // Se arman los datos con la forma que esperan las reglas compartidas del front.
-async function unidadesLibres(equipoId, inicio, fin, excluirCodigo, db = prisma) {
+async function unidadesLibres(equipoId, inicio, fin, excluirCodigo, db) {
   const ETIQUETA_UNIDAD = { DISPONIBLE: 'Disponible', PRESTADA: 'Prestada', MANTENIMIENTO: 'Mantenimiento', BAJA: 'Dada de baja' };
   const [unidades, aprobadas, activos] = await Promise.all([
-    db.unidad.findMany({ where: { equipoId }, orderBy: { codigo: 'asc' } }),
-    db.solicitud.findMany({ where: { equipoId, estado: 'APROBADA', unidadCodigo: { not: null } } }),
-    db.prestamo.findMany({ where: { estado: 'ACTIVO', unidad: { equipoId } } }),
+    unidadRepository.delEquipo(equipoId, db),
+    solicitudRepository.aprobadasDelEquipo(equipoId, db),
+    prestamoRepository.activosDelEquipo(equipoId, db),
   ]);
   const libres = unidadesDisponibles(
     equipoId,
@@ -68,12 +73,6 @@ async function unidadesLibres(equipoId, inicio, fin, excluirCodigo, db = prisma)
   const codigos = new Set(libres.map((u) => u.codigo));
   return unidades.filter((u) => codigos.has(u.codigo));
 }
-
-const INCLUIR_SOLICITUD = {
-  equipo: { include: { categoria: true } },
-  estudiante: true,
-  prestamo: { select: { estado: true } },
-};
 
 function formatearSolicitud(s, deuda = 0) {
   return {
@@ -98,8 +97,8 @@ function formatearSolicitud(s, deuda = 0) {
   };
 }
 
-async function buscarSolicitud(codigo, db = prisma) {
-  const solicitud = await db.solicitud.findUnique({ where: { codigo }, include: INCLUIR_SOLICITUD });
+async function buscarSolicitud(codigo, db) {
+  const solicitud = await solicitudRepository.buscarPorCodigo(codigo, db);
   if (!solicitud) throw new HttpError(404, { error: 'Solicitud no encontrada.' });
   return solicitud;
 }
@@ -108,7 +107,7 @@ async function buscarSolicitud(codigo, db = prisma) {
 // encargados asignen la misma unidad a la vez (el segundo recibe 409 y reintenta).
 async function enTransaccion(funcion) {
   try {
-    return await prisma.$transaction(funcion, { isolationLevel: 'Serializable' });
+    return await transaccion(funcion);
   } catch (err) {
     if (err?.code === 'P2034') throw new HttpError(409, { error: 'Otro encargado modificó los mismos datos. Intenta de nuevo.' });
     throw err;
@@ -149,9 +148,9 @@ export async function listarSolicitudes(req, res) {
   }
 
   const [filas, porEstado, devueltas] = await Promise.all([
-    prisma.solicitud.findMany({ where: { AND: Y }, include: INCLUIR_SOLICITUD, orderBy: { creadaEn: 'desc' } }),
-    prisma.solicitud.groupBy({ by: ['estado'], _count: { _all: true } }),
-    prisma.solicitud.count({ where: { estado: 'ENTREGADA', prestamo: { is: { estado: 'DEVUELTO' } } } }),
+    solicitudRepository.listar(Y),
+    solicitudRepository.contarPorEstado(),
+    solicitudRepository.contarDevueltas(),
   ]);
 
   const conteos = Object.fromEntries(ESTADOS_VISIBLES.map((e) => [e, 0]));
@@ -206,11 +205,7 @@ export async function aprobar(req, res) {
       throw new HttpError(400, { error: 'Selecciona una unidad disponible del equipo en ese rango.' });
     }
 
-    return tx.solicitud.update({
-      where: { codigo: solicitud.codigo },
-      data: { estado: 'APROBADA', unidadCodigo, autorizacionDocente: autorizacionDocente === true },
-      include: INCLUIR_SOLICITUD,
-    });
+    return solicitudRepository.aprobar(solicitud.codigo, unidadCodigo, autorizacionDocente === true, tx);
   });
   res.json({ solicitud: formatearSolicitud(aprobada) });
 }
@@ -223,10 +218,7 @@ export async function rechazar(req, res) {
 
   await buscarSolicitud(req.params.codigo);
   // updateMany con el estado en el where: si otro encargado ya la resolvió, no cambia nada.
-  const r = await prisma.solicitud.updateMany({
-    where: { codigo: req.params.codigo, estado: 'ENVIADA' },
-    data: { estado: 'RECHAZADA', motivoRechazo: motivo },
-  });
+  const r = await solicitudRepository.rechazarSiEnviada(req.params.codigo, motivo);
   if (r.count === 0) throw new HttpError(409, { error: 'La solicitud ya fue resuelta.' });
   res.json({ solicitud: formatearSolicitud(await buscarSolicitud(req.params.codigo)) });
 }
@@ -268,12 +260,6 @@ function formatearPrestamo(p, deuda = 0) {
   };
 }
 
-const INCLUIR_PRESTAMO = {
-  estudiante: true,
-  unidad: { include: { equipo: true } },
-  _count: { select: { renovaciones: true } },
-};
-
 // POST /encargado/prestamos  { solicitudCodigo, accesorios, observaciones, fecha? }
 export async function registrarEntrega(req, res) {
   const b = req.body ?? {};
@@ -299,7 +285,7 @@ export async function registrarEntrega(req, res) {
     }
 
     // Aprobar para una fecha futura no equivale a tener físicamente la unidad hoy.
-    const unidad = await tx.unidad.findUnique({ where: { codigo: solicitud.unidadCodigo } });
+    const unidad = await unidadRepository.buscarPorCodigo(solicitud.unidadCodigo, tx);
     if (!unidad || unidad.estado !== 'DISPONIBLE') {
       throw new HttpError(409, { error: 'La unidad debe haber sido devuelta y estar disponible antes de registrar otra entrega.' });
     }
@@ -311,23 +297,20 @@ export async function registrarEntrega(req, res) {
     const accesorios = validarAccesorios(b.accesorios, solicitud.equipo.accesorios);
 
     // Las tres escrituras ocurren juntas o no ocurre ninguna.
-    const creado = await tx.prestamo.create({
-      data: {
-        codigo: solicitud.codigo,
-        solicitudId: solicitud.id,
-        estudianteId: solicitud.estudianteId,
-        unidadCodigo: unidad.codigo,
-        inicio: solicitud.inicio,
-        fin: solicitud.fin,
-        fechaEntrega: desdeHoraLima(fecha),
-        accesorios,
-        observaciones: observaciones || null,
-        tarifa: solicitud.equipo.penalidadDiaria,
-      },
-      include: INCLUIR_PRESTAMO,
-    });
-    await tx.solicitud.update({ where: { id: solicitud.id }, data: { estado: 'ENTREGADA' } });
-    await tx.unidad.update({ where: { codigo: unidad.codigo }, data: { estado: 'PRESTADA' } });
+    const creado = await prestamoRepository.crear({
+      codigo: solicitud.codigo,
+      solicitudId: solicitud.id,
+      estudianteId: solicitud.estudianteId,
+      unidadCodigo: unidad.codigo,
+      inicio: solicitud.inicio,
+      fin: solicitud.fin,
+      fechaEntrega: desdeHoraLima(fecha),
+      accesorios,
+      observaciones: observaciones || null,
+      tarifa: solicitud.equipo.penalidadDiaria,
+    }, tx);
+    await solicitudRepository.marcarEntregada(solicitud.id, tx);
+    await unidadRepository.marcarPrestada(unidad.codigo, tx);
     return creado;
   });
   res.status(201).json({ prestamo: formatearPrestamo(prestamo) });
@@ -350,8 +333,8 @@ export async function listarPrestamos(req, res) {
   }
 
   const [filas, pendientes] = await Promise.all([
-    prisma.prestamo.findMany({ where: { AND: Y }, include: INCLUIR_PRESTAMO, orderBy: { fin: 'asc' } }),
-    prisma.solicitud.findMany({ where: { estado: { in: ['ENVIADA', 'APROBADA'] } }, select: { codigo: true, equipoId: true, estado: true } }),
+    prestamoRepository.listar(Y),
+    solicitudRepository.enEspera(),
   ]);
   const deudas = await deudasDe([...new Set(filas.map((p) => p.estudianteId))]);
   const enEspera = pendientes.map((s) => ({ codigo: s.codigo, equipoId: s.equipoId, estado: s.estado === 'ENVIADA' ? 'Enviada' : 'Aprobada' }));
@@ -377,10 +360,7 @@ export async function listarPrestamos(req, res) {
 
 // GET /prestamos/:codigo/constancia  (encargado/jefe cualquiera; el estudiante solo la suya)
 export async function constancia(req, res) {
-  const prestamo = await prisma.prestamo.findUnique({
-    where: { codigo: req.params.codigo },
-    include: { estudiante: true, solicitud: true, unidad: { include: { equipo: true } } },
-  });
+  const prestamo = await prestamoRepository.buscarConstancia(req.params.codigo);
   // Para otro estudiante responde 404 (no revela si el código existe).
   if (!prestamo || (req.auth.rol === 'ESTUDIANTE' && prestamo.estudianteId !== req.auth.id)) {
     throw new HttpError(404, { error: 'Constancia no encontrada.' });
@@ -408,9 +388,9 @@ export async function constancia(req, res) {
 // GET /encargado/resumen  → contadores del panel (pendientes, vigentes, vencidos)
 export async function resumen(req, res) {
   const [pendientes, activos, vencidos] = await Promise.all([
-    prisma.solicitud.count({ where: { estado: 'ENVIADA' } }),
-    prisma.prestamo.count({ where: { estado: 'ACTIVO' } }),
-    prisma.prestamo.count({ where: { estado: 'ACTIVO', fin: { lt: new Date(hoyISO()) } } }),
+    solicitudRepository.contarEnviadas(),
+    prestamoRepository.contarActivos(),
+    prestamoRepository.contarVencidos(new Date(hoyISO())),
   ]);
   res.json({ pendientes, activos, vencidos });
 }
