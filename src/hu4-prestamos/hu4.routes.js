@@ -1,22 +1,23 @@
 // HU-4 · Bandeja del encargado, entrega y préstamos activos
 // Pantallas: hu4/Bandeja, RegistrarEntrega, Constancia, Prestamos
-// Responsable: ____________
-//
-// Cómo implementar: crea hu4.controller.js en esta carpeta (mira hu1-cuentas como ejemplo).
-// Aprobar y entregar cambian varias tablas a la vez: usa prisma.$transaction([...]).
 import { Router } from 'express';
 import { requireAuth, requireRol } from '../middlewares/auth.js';
-import { pendiente } from '../lib/errores.js';
+import * as c from './hu4.controller.js';
 
 const router = Router();
 const encargado = [requireAuth, requireRol('ENCARGADO', 'JEFE')];
 
-router.get('/encargado/solicitudes', ...encargado, pendiente('HU-4'));                    // ?estado=ENVIADA
-router.patch('/encargado/solicitudes/:codigo/aprobar', ...encargado, pendiente('HU-4'));  // { unidadCodigo, autorizacionDocente }
-router.patch('/encargado/solicitudes/:codigo/rechazar', ...encargado, pendiente('HU-4')); // { motivo }
+// Bandeja de solicitudes
+router.get('/encargado/solicitudes', ...encargado, c.listarSolicitudes);                       // ?estado=ENVIADA&buscar=&equipoId=&categoria=&desde=&hasta=
+router.get('/encargado/solicitudes/:codigo', ...encargado, c.obtenerSolicitud);
+router.get('/encargado/solicitudes/:codigo/unidades', ...encargado, c.unidadesParaAprobar);    // unidades asignables al aprobar
+router.patch('/encargado/solicitudes/:codigo/aprobar', ...encargado, c.aprobar);               // { unidadCodigo, autorizacionDocente }
+router.patch('/encargado/solicitudes/:codigo/rechazar', ...encargado, c.rechazar);             // { motivo }
 
-router.post('/encargado/prestamos', ...encargado, pendiente('HU-4'));                     // entrega: { solicitudCodigo, accesorios, observaciones }
-router.get('/encargado/prestamos', ...encargado, pendiente('HU-4'));                      // ?estado=ACTIVO&vencidos=true
-router.get('/prestamos/:codigo/constancia', requireAuth, pendiente('HU-4'));
+// Entrega y préstamos vigentes
+router.post('/encargado/prestamos', ...encargado, c.registrarEntrega);                         // { solicitudCodigo, accesorios, observaciones, fecha? }
+router.get('/encargado/prestamos', ...encargado, c.listarPrestamos);                           // ?estado=ACTIVO&vencidos=true&buscar=
+router.get('/encargado/resumen', ...encargado, c.resumen);                                     // contadores del panel
+router.get('/prestamos/:codigo/constancia', requireAuth, c.constancia);                        // encargado: cualquiera · estudiante: la suya
 
 export default router;
