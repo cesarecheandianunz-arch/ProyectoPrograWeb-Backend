@@ -7,6 +7,7 @@ import {
   diasEntre,
   unidadesDisponibles,
 } from '../compartido/prestamos.js';
+import * as repo from './hu3.repository.js';
 
 // relaciones que necesita el frontend para mostrar una solicitud
 const incluirSolicitud = {
@@ -120,15 +121,38 @@ async function unidadesLibres(equipoId, inicio, fin, db = prisma) {
   );
 }
 
+// siguiente código con el formato de la aplicación: PRE-2026-0331
+async function siguienteCodigo(db) {
+  const prefijo = `PRE-${new Date().getFullYear()}-`;
+  const codigos = await db.solicitud.findMany({
+    where: { codigo: { startsWith: prefijo } },
+    select: { codigo: true },
+  });
+  const mayor = codigos.reduce((max, s) => {
+    const n = Number(s.codigo.slice(prefijo.length));
+    return Number.isInteger(n) && n > max ? n : max;
+  }, 0);
+  return prefijo + String(mayor + 1).padStart(4, '0');
+}
+
+// deuda = penalidades de sus devoluciones − pagos registrados (mismo cálculo que HU-4)
+async function deudaDe(estudianteId, db) {
+  const [penalidades, pagos] = await Promise.all([
+    db.devolucion.aggregate({
+      where: { prestamo: { estudianteId } },
+      _sum: { penalidad: true },
+    }),
+    db.pago.aggregate({
+      where: { estudianteId },
+      _sum: { monto: true },
+    }),
+  ]);
+  return Number(penalidades._sum.penalidad ?? 0) - Number(pagos._sum.monto ?? 0);
+}
+
 // obtiene una solicitud y comprueba que pertenezca al estudiante
 async function buscarSolicitud(codigo, estudianteId) {
-  const solicitud = await prisma.solicitud.findFirst({
-    where: {
-      codigo,
-      estudianteId,
-    },
-    include: incluirSolicitud,
-  });
+  const solicitud = await repo.buscarSolicitudEstudiante(codigo, estudianteId);
 
   if (!solicitud) {
     throw new HttpError(404, {
@@ -141,11 +165,7 @@ async function buscarSolicitud(codigo, estudianteId) {
 
 // GET /catalogos/cursos
 export async function listarCursos(req, res) {
-  const cursos = await prisma.curso.findMany({
-    orderBy: {
-      nombre: 'asc',
-    },
-  });
+  const cursos = await repo.listarCursos();
 
   res.json({
     cursos: cursos.map((curso) => curso.nombre),
@@ -261,9 +281,7 @@ export async function crearSolicitud(req, res) {
   exigirSinErrores(errores);
 
   // verifica que el curso exista en el catálogo
-  const cursoExiste = await prisma.curso.findUnique({
-    where: { nombre: curso },
-  });
+  const cursoExiste = await repo.cursoRepository.buscarPorNombre(curso);
 
   if (!cursoExiste) {
     throw new HttpError(400, {
@@ -310,10 +328,17 @@ export async function crearSolicitud(req, res) {
         });
       }
 
+      // un estudiante con penalidades sin pagar no puede pedir otro préstamo
+      if ((await deudaDe(estudianteId, tx)) > 0) {
+        throw new HttpError(409, {
+          error: 'Regulariza tu deuda antes de solicitar otro préstamo.',
+        });
+      }
+
       // crea la solicitud asociada al estudiante de la sesión
       return tx.solicitud.create({
         data: {
-          codigo: `PRE-${Date.now()}`,
+          codigo: await siguienteCodigo(tx),
           estudianteId,
           equipoId,
           curso,
@@ -337,15 +362,7 @@ export async function crearSolicitud(req, res) {
 
 // GET /solicitudes/mias
 export async function listarMisSolicitudes(req, res) {
-  const solicitudes = await prisma.solicitud.findMany({
-    where: {
-      estudianteId: req.auth.id,
-    },
-    include: incluirSolicitud,
-    orderBy: {
-      creadaEn: 'desc',
-    },
-  });
+  const solicitudes = await repo.listarSolicitudesEstudiante(req.auth.id);
 
   res.json({
     solicitudes: solicitudes.map(presentarSolicitud),
