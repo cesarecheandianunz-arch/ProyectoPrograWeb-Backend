@@ -30,13 +30,38 @@ class PrestamoRepository extends RepositoryBase {
 
   // Devolución: se crea el registro, el préstamo pasa a DEVUELTO y la unidad cambia de estado.
   // Las tres escrituras van en una transacción: se guardan todas o ninguna.
+  
   registrarDevolucion(prestamo, devolucion, estadoUnidad, observacion) {
     return prisma.$transaction([
-      prisma.devolucion.create({ data: { prestamoId: prestamo.id, ...devolucion } }),
-      prisma.prestamo.update({ where: { id: prestamo.id }, data: { estado: 'DEVUELTO' } }),
-      prisma.unidad.update({ where: { codigo: prestamo.unidadCodigo }, data: { estado: estadoUnidad, observacion } }),
+      prisma.devolucion.create({
+        data: {
+          prestamoId: prestamo.id,
+          ...devolucion
+        }
+      }),
+
+      prisma.prestamo.update({
+        where: { id: prestamo.id },
+        data: { estado: 'DEVUELTO' }
+      }),
+
+      prisma.unidad.update({
+        where: { codigo: prestamo.unidadCodigo },
+        data: {
+          estado: estadoUnidad,
+          observacion,
+          historial: {
+            create: {
+              anterior: 'PRESTADA',
+              nuevo: estadoUnidad,
+              motivo: 'Devolución del préstamo ' + prestamo.codigo
+            }
+          }
+        }
+      })
     ]);
   }
+
 
   // Renovación: se guarda el cambio de fecha y se actualiza el préstamo en una transacción
   renovar(prestamo, finNuevo) {
