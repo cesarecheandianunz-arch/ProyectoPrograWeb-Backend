@@ -117,8 +117,9 @@ model Equipo {
   solicitudes Solicitud[]
 }
 
+// HU-2: unidades físicas del inventario
 model Unidad {
-  codigo      String       @id // INV-OSC-0042
+  codigo      String       @id
   equipoId    Int
   equipo      Equipo       @relation(fields: [equipoId], references: [id])
   ubicacion   String
@@ -127,6 +128,21 @@ model Unidad {
 
   solicitudes Solicitud[]
   prestamos   Prestamo[]
+
+  // Una unidad puede tener muchos cambios de estado
+  historial CambioEstadoUnidad[]
+}
+
+// HU-2: historial de cambios de estado
+model CambioEstadoUnidad {
+  id           Int          @id @default(autoincrement())
+  unidadCodigo String
+  unidad       Unidad       @relation(fields: [unidadCodigo], references: [codigo], onDelete: Cascade)
+
+  anterior     EstadoUnidad
+  nuevo        EstadoUnidad
+  motivo       String
+  fecha        DateTime     @default(now())
 }
 
 // =====================================================================
