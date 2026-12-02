@@ -20,7 +20,7 @@ let equipo;
 const codigo = (letra) => `T5-${sufijo}-${letra}`;
 
 // Crea solicitud ENTREGADA + préstamo ACTIVO sobre la unidad indicada
-async function prestamoActivo(letra, unidadCodigo, inicio, fin) {
+async function prestamoActivo(letra, unidadCodigo, inicio, fin, fechaEntrega = fecha(inicio)) {
   const solicitud = await prisma.solicitud.create({
     data: {
       codigo: codigo(letra), estudianteId: eva.id, equipoId: equipo.id, curso: 'Curso de prueba',
@@ -30,7 +30,7 @@ async function prestamoActivo(letra, unidadCodigo, inicio, fin) {
   return prisma.prestamo.create({
     data: {
       codigo: codigo(letra), solicitudId: solicitud.id, estudianteId: eva.id, unidadCodigo,
-      inicio: fecha(inicio), fin: fecha(fin), fechaEntrega: fecha(inicio),
+      inicio: fecha(inicio), fin: fecha(fin), fechaEntrega,
       accesorios: [{ nombre: 'Cable USB', entregado: true }], tarifa: 10,
     },
   });
@@ -46,7 +46,7 @@ before(async () => {
       fotografias: [], accesorios: ['Cable USB'], permiteRenovacion: true, duracionDias: 5, penalidadDiaria: 10,
     },
   });
-  for (const letra of ['A', 'B']) {
+  for (const letra of ['A', 'B', 'C']) {
     await prisma.unidad.create({ data: { codigo: codigo('U' + letra), equipoId: equipo.id, ubicacion: 'Prueba', estado: 'PRESTADA' } });
   }
   eva = await prisma.usuario.create({
@@ -57,6 +57,8 @@ before(async () => {
   });
   await prestamoActivo('R', codigo('UA'), hoy, sumarDias(hoy, 3)); // para renovar
   await prestamoActivo('D', codigo('UB'), sumarDias(hoy, -6), sumarDias(hoy, -2)); // vencido hace 2 días
+  // Entregado hoy a las 23:30 de Lima: en UTC ya es el día siguiente (04:30)
+  await prestamoActivo('N', codigo('UC'), hoy, sumarDias(hoy, 3), new Date(hoy + 'T23:30:00-05:00'));
 
   encargado = cliente(srv.base);
   assert.equal((await encargado('POST', '/api/auth/login', { correo: 'encargado.demo@ulima.edu.pe', password: PASSWORD })).status, 200);
@@ -114,6 +116,14 @@ test('historial y pago: muestra la deuda, valida el monto y la deja en cero', as
 
   const mio = await alumno('GET', '/api/historial');
   assert.equal(mio.status, 200);
-  assert.equal(mio.body.resumen.totalPrestamos, 2);
+  assert.equal(mio.body.resumen.totalPrestamos, 3);
   assert.equal(mio.body.resumen.deuda, 0);
+});
+
+test('devolución: una entrega de noche en Lima se puede devolver el mismo día (zona horaria)', async () => {
+  const r = await encargado('POST', `/api/encargado/prestamos/${codigo('N')}/devolucion`, {
+    fecha: hoy, estadoRetorno: 'Sin novedades', accesorios: [{ nombre: 'Cable USB', devuelto: true }], descripcion: '', mantenimiento: false,
+  });
+  assert.equal(r.status, 201, r.body?.error);
+  assert.equal(r.body.calculo.retraso, 0);
 });
