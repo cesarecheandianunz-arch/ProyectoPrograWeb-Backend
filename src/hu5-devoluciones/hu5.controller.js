@@ -34,7 +34,11 @@ export async function registrarDevolucion(req, res) {
     });
   }
 
-  const fechaEntrega = prestamo.fechaEntrega.toISOString().slice(0, 10);
+  // fechaEntrega es un instante (fecha y hora). Se compara su día en hora de Lima, igual que "hoy":
+  // en UTC una entrega después de las 19:00 de Lima ya cae en el día siguiente.
+  const fechaEntrega = prestamo.fechaEntrega.toLocaleDateString('sv-SE', {
+    timeZone: 'America/Lima'
+  });
   const hoy = new Date().toLocaleDateString('sv-SE', {
     timeZone: 'America/Lima'
   });
