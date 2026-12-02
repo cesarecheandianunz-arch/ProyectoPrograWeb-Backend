@@ -24,6 +24,12 @@ const hashToken = (token) => crypto.createHash("sha256").update(token).digest("h
 
 const anexoValido = (anexo) => /^\d{1,6}$/.test(anexo);
 
+// URL del frontend para el enlace del correo. El front usa HashRouter (GitHub Pages no redirige
+// rutas como /recuperar), así que el enlace siempre lleva /#/. Acepta FRONTEND_URL con o sin "/#" final.
+export function baseFrontend(url = process.env.FRONTEND_URL || "http://localhost:5173") {
+  return url.trim().replace(/\/?#?\/?$/, "");
+}
+
 function idDeRuta(req) {
   const id = Number(req.params.id);
   if (!Number.isInteger(id)) throw new HttpError(400, { error: "El id debe ser un número entero." });
@@ -216,7 +222,7 @@ export async function solicitarRecuperacion(req, res) {
     const token = crypto.randomBytes(32).toString("hex");
     const expiraEn = new Date(Date.now() + MINUTOS_ENLACE * 60 * 1000);
     await tokenRecuperacionRepository.reemplazar(usuario.id, hashToken(token), expiraEn);
-    const enlace = `${process.env.FRONTEND_URL || "http://localhost:5173"}/recuperar?token=${token}`;
+    const enlace = `${baseFrontend()}/#/recuperar?token=${token}`;
     await enviarCorreo({
       para: correo,
       asunto: "Recupera tu acceso · Almacén de Equipos",
